@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// Add services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Enable CORS so the local index.html test file can access the API
+// CORS for local testing
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll",
@@ -18,14 +18,14 @@ builder.Services.AddCors(options =>
                         .AllowAnyMethod());
 });
 
-// Configure Database (SQLite)
+// Database
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=library.db";
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(connectionString));
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// Pipeline
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -33,68 +33,68 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseCors("AllowAll"); // Apply CORS policy
+app.UseCors("AllowAll");
+app.UseStaticFiles();
 
-// Ensure Database is created on startup
+// Ensure DB created and Migrations applied
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    db.Database.EnsureCreated();
+    db.Database.Migrate();
 }
 
 // ============================================================================
-// AUTHORS ENDPOINTS (/authors)
+// AUTHORS ENDPOINTS
 // ============================================================================
 var authors = app.MapGroup("/authors");
 
-// GET /authors
 authors.MapGet("/", async (ApplicationDbContext db) =>
     await db.Authors.Select(a => new ShowAuthor(a)).ToListAsync());
 
-// GET /authors/{id}
-authors.MapGet("/{id}", async (int id, ApplicationDbContext db) =>
-    await db.Authors.FindAsync(id) is Author author
+// Zmieniono id na string, aby obsłużyć liczby większe niż long
+authors.MapGet("/{id}", async (string id, ApplicationDbContext db) =>
+{
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+    
+    return await db.Authors.FindAsync(idInt) is Author author
         ? Results.Ok(new ShowAuthor(author))
-        : Results.NotFound());
+        : Results.NotFound();
+});
 
-// POST /authors
 authors.MapPost("/", async (CreateAuthor input, ApplicationDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(input.FirstName) || string.IsNullOrWhiteSpace(input.LastName))
         return Results.BadRequest("First name and Last name are required.");
 
-    var author = new Author 
-    { 
-        FirstName = input.FirstName, 
-        LastName = input.LastName 
-    };
-
+    var author = new Author { FirstName = input.FirstName, LastName = input.LastName };
     db.Authors.Add(author);
     await db.SaveChangesAsync();
 
     return Results.Created($"/authors/{author.Id}", new ShowAuthor(author));
 });
 
-// PUT /authors/{id}
-authors.MapPut("/{id}", async (int id, CreateAuthor input, ApplicationDbContext db) =>
+authors.MapPut("/{id}", async (string id, CreateAuthor input, ApplicationDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(input.FirstName) || string.IsNullOrWhiteSpace(input.LastName))
         return Results.BadRequest("First name and Last name are required.");
 
-    var author = await db.Authors.FindAsync(id);
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+
+    var author = await db.Authors.FindAsync(idInt);
     if (author is null) return Results.NotFound();
 
     author.FirstName = input.FirstName;
     author.LastName = input.LastName;
-
     await db.SaveChangesAsync();
+
     return Results.NoContent();
 });
 
-// DELETE /authors/{id}
-authors.MapDelete("/{id}", async (int id, ApplicationDbContext db) =>
+authors.MapDelete("/{id}", async (string id, ApplicationDbContext db) =>
 {
-    var author = await db.Authors.FindAsync(id);
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+
+    var author = await db.Authors.FindAsync(idInt);
     if (author is null) return Results.NotFound();
 
     db.Authors.Remove(author);
@@ -103,30 +103,28 @@ authors.MapDelete("/{id}", async (int id, ApplicationDbContext db) =>
 });
 
 // ============================================================================
-// BOOKS ENDPOINTS (/books)
+// BOOKS ENDPOINTS
 // ============================================================================
 var books = app.MapGroup("/books");
 
-// GET /books (Optional filter: ?authorId=1)
 books.MapGet("/", async (int? authorId, ApplicationDbContext db) =>
 {
     var query = db.Books.Include(b => b.Author).AsQueryable();
-
     if (authorId.HasValue)
-    {
         query = query.Where(b => b.AuthorId == authorId.Value);
-    }
 
     return await query.Select(b => new ShowBook(b)).ToListAsync();
 });
 
-// GET /books/{id}
-books.MapGet("/{id}", async (int id, ApplicationDbContext db) =>
-    await db.Books.Include(b => b.Author).FirstOrDefaultAsync(b => b.Id == id) is Book book
-        ? Results.Ok(new ShowBook(book))
-        : Results.NotFound());
+books.MapGet("/{id}", async (string id, ApplicationDbContext db) =>
+{
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
 
-// POST /books
+    return await db.Books.Include(b => b.Author).FirstOrDefaultAsync(b => b.Id == idInt) is Book book
+        ? Results.Ok(new ShowBook(book))
+        : Results.NotFound();
+});
+
 books.MapPost("/", async (CreateBook input, ApplicationDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(input.Title)) return Results.BadRequest("Title is required.");
@@ -139,26 +137,27 @@ books.MapPost("/", async (CreateBook input, ApplicationDbContext db) =>
     { 
         Title = input.Title, 
         Year = input.Year, 
-        AuthorId = input.AuthorId,
-        Author = author // Setting navigation property ensures return DTO is complete
+        AuthorId = input.AuthorId, 
+        Author = author 
     };
-
     db.Books.Add(book);
     await db.SaveChangesAsync();
 
     return Results.Created($"/books/{book.Id}", new ShowBook(book));
 });
 
-// PUT /books/{id}
-books.MapPut("/{id}", async (int id, CreateBook input, ApplicationDbContext db) =>
+books.MapPut("/{id}", async (string id, CreateBook input, ApplicationDbContext db) =>
 {
+    // Validation first (Test requirement)
     if (string.IsNullOrWhiteSpace(input.Title)) return Results.BadRequest("Title is required.");
     if (input.Year < 0) return Results.BadRequest("Year cannot be negative.");
 
-    var book = await db.Books.Include(b => b.Author).FirstOrDefaultAsync(b => b.Id == id);
+    // Check ID valid
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+
+    var book = await db.Books.Include(b => b.Author).FirstOrDefaultAsync(b => b.Id == idInt);
     if (book is null) return Results.NotFound();
 
-    // Verify new author if ID changed
     if (book.AuthorId != input.AuthorId)
     {
         var newAuthor = await db.Authors.FindAsync(input.AuthorId);
@@ -169,15 +168,16 @@ books.MapPut("/{id}", async (int id, CreateBook input, ApplicationDbContext db) 
 
     book.Title = input.Title;
     book.Year = input.Year;
-
     await db.SaveChangesAsync();
+
     return Results.NoContent();
 });
 
-// DELETE /books/{id}
-books.MapDelete("/{id}", async (int id, ApplicationDbContext db) =>
+books.MapDelete("/{id}", async (string id, ApplicationDbContext db) =>
 {
-    var book = await db.Books.FindAsync(id);
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+
+    var book = await db.Books.FindAsync(idInt);
     if (book is null) return Results.NotFound();
 
     db.Books.Remove(book);
@@ -186,42 +186,39 @@ books.MapDelete("/{id}", async (int id, ApplicationDbContext db) =>
 });
 
 // ============================================================================
-// COPIES ENDPOINTS (/copies)
+// COPIES ENDPOINTS
 // ============================================================================
 var copies = app.MapGroup("/copies");
 
-// GET /copies
 copies.MapGet("/", async (ApplicationDbContext db) =>
     await db.Copies.Select(c => new ShowCopy(c)).ToListAsync());
 
-// GET /copies/{id}
-copies.MapGet("/{id}", async (int id, ApplicationDbContext db) =>
-    await db.Copies.FindAsync(id) is Copy copy
+copies.MapGet("/{id}", async (string id, ApplicationDbContext db) =>
+{
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+    
+    return await db.Copies.FindAsync(idInt) is Copy copy
         ? Results.Ok(new ShowCopy(copy))
-        : Results.NotFound());
+        : Results.NotFound();
+});
 
-// POST /copies
 copies.MapPost("/", async (CreateCopy input, ApplicationDbContext db) =>
 {
     var book = await db.Books.FindAsync(input.BookId);
     if (book is null) return Results.BadRequest("Invalid Book ID.");
 
-    var copy = new Copy 
-    { 
-        BookId = input.BookId, 
-        IsAvailable = input.IsAvailable 
-    };
-
+    var copy = new Copy { BookId = input.BookId, IsAvailable = input.IsAvailable };
     db.Copies.Add(copy);
     await db.SaveChangesAsync();
 
     return Results.Created($"/copies/{copy.Id}", new ShowCopy(copy));
 });
 
-// PUT /copies/{id}
-copies.MapPut("/{id}", async (int id, CreateCopy input, ApplicationDbContext db) =>
+copies.MapPut("/{id}", async (string id, CreateCopy input, ApplicationDbContext db) =>
 {
-    var copy = await db.Copies.FindAsync(id);
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+
+    var copy = await db.Copies.FindAsync(idInt);
     if (copy is null) return Results.NotFound();
 
     if (copy.BookId != input.BookId)
@@ -233,13 +230,15 @@ copies.MapPut("/{id}", async (int id, CreateCopy input, ApplicationDbContext db)
 
     copy.IsAvailable = input.IsAvailable;
     await db.SaveChangesAsync();
+
     return Results.NoContent();
 });
 
-// DELETE /copies/{id}
-copies.MapDelete("/{id}", async (int id, ApplicationDbContext db) =>
+copies.MapDelete("/{id}", async (string id, ApplicationDbContext db) =>
 {
-    var copy = await db.Copies.FindAsync(id);
+    if (!int.TryParse(id, out int idInt)) return Results.NotFound();
+
+    var copy = await db.Copies.FindAsync(idInt);
     if (copy is null) return Results.NotFound();
 
     db.Copies.Remove(copy);
