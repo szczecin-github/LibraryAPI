@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.8.34511.84
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LibraryMinimalAPI", "LibraryMinimalAPI\LibraryMinimalAPI.csproj", "{B2F1E4D2-E611-40D2-B185-39BA90A7194C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B2F1E4D2-E611-40D2-B185-39BA90A7194C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B2F1E4D2-E611-40D2-B185-39BA90A7194C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B2F1E4D2-E611-40D2-B185-39BA90A7194C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B2F1E4D2-E611-40D2-B185-39BA90A7194C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {9A1E67E3-E972-49F1-AD5D-62D14F6B370C}
+	EndGlobalSection
+EndGlobal
